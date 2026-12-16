@@ -1267,10 +1267,6 @@ private struct GeneralPage: View {
                         HotKeyRecorder(required: $settings.values.clipboardHotKey, defaultCombo: .clipboardDefault)
                     }
                     conflictWarning(for: settings.values.clipboardHotKey, id: 2)
-                    LabeledContent("Dictation") {
-                        HotKeyRecorder(combo: $settings.values.dictationHotKey, placeholder: "Record Shortcut")
-                    }
-                    if let combo = settings.values.dictationHotKey { conflictWarning(for: combo, id: 4) }
                 }
 
                 Section {
@@ -1617,7 +1613,6 @@ enum HotKeyClash {
         func same(_ other: KeyCombo?) -> Bool { other?.keyCode == combo.keyCode && other?.modifiers == combo.modifiers }
         if same(v.launcherHotKey) { return "the launcher" }
         if same(v.clipboardHotKey) { return "clipboard history" }
-        if same(v.dictationHotKey) { return "dictation" }
         if let other = v.quicklinks.first(where: { $0.id != id && same($0.hotKey) && scope.overlaps($0) }) { return "“\(other.name)”" }
         if let other = v.transformers.first(where: { $0.id != id && same($0.hotKey) && scope.overlaps($0) }) {
             return "“\(other.name)”"

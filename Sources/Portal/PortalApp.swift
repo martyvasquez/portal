@@ -21,15 +21,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private lazy var monitor = ClipboardMonitor(store: clipStore, settings: settings)
     private lazy var launcher = LauncherModel(settings: settings)
     private lazy var clipModel = ClipboardModel(store: clipStore, settings: settings)
-    private lazy var dictation = DictationModel(settings: settings)
     private let router = SettingsRouter()
 
     private var launcherPanel: PanelController!
     private var clipboardPanel: PanelController!
-    private var dictationPanel: PanelController!
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem!
     private var pauseItem: NSMenuItem!
+    private var dictationItem: NSMenuItem!
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -55,16 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             launcherPanel.show()
         }
 
-        dictationPanel = PanelController(size: NSSize(width: 620, height: 280), rootView: AnyView(DictationView(model: dictation)))
-        dictationPanel.hidesOnResignKey = false   // a stray click shouldn't throw away what you said
-        dictationPanel.keyHandler = { [unowned self] in dictation.handleKey($0) }
-        dictationPanel.keyUpHandler = { [unowned self] in dictation.handleKeyUp($0) }
-        dictationPanel.onShow = { [unowned self] in dictation.start() }
-        dictationPanel.onHide = { [unowned self] in dictation.didHide() }
-        dictation.onDismiss = { [unowned self] in dictationPanel.hide() }
+        DictationController.shared.start(settings: settings)
 
         AppUpdater.shared.isBusy = { [unowned self] in
-            launcherPanel.isVisible || clipboardPanel.isVisible || dictationPanel.isVisible || settingsWindow?.isVisible == true
+            launcherPanel.isVisible || clipboardPanel.isVisible || settingsWindow?.isVisible == true || DictationController.shared.isBusy
         }
         AppUpdater.shared.start()
 
@@ -72,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         buildStatusItem()
 
         settings.$values
-            .map { HotKeyConfig(launcher: $0.launcherHotKey, clipboard: $0.clipboardHotKey, dictation: $0.dictationHotKey,
+            .map { HotKeyConfig(launcher: $0.launcherHotKey, clipboard: $0.clipboardHotKey,
                                 finder: $0.finderSelectionHotKey, links: $0.quicklinks, transformers: $0.transformers) }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -103,7 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 switch target {
                 case "launcher": self?.toggleLauncher()
                 case "clipboard": self?.toggleClipboard()
-                case "dictate": self?.toggleDictation()
+                case "dictate": DictationController.shared.toggleHandsFree()
+                case let t? where t.hasPrefix("dictate-file:"):
+                    // Runs a recording through dictation as if spoken, and pastes the text.
+                    DictationController.shared.dictateFile(String(t.dropFirst("dictate-file:".count)))
                 case "new": self?.run(command: "new")
                 case let t? where t.hasPrefix("transform:"):
                     // Previews the named transformer on the clipboard's text ("transform:Polish"), or copies its
@@ -136,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private struct HotKeyConfig: Equatable {
-        let launcher: KeyCombo, clipboard: KeyCombo, dictation: KeyCombo?, finder: KeyCombo?, links: [Quicklink], transformers: [Transformer]
+        let launcher: KeyCombo, clipboard: KeyCombo, finder: KeyCombo?, links: [Quicklink], transformers: [Transformer]
     }
 
     private var scopedHotKeyIDs: [UInt32] = []
@@ -144,11 +140,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func registerHotKeys() {
         HotKeyCenter.shared.register(id: 1, combo: settings.values.launcherHotKey) { [weak self] in self?.toggleLauncher() }
         HotKeyCenter.shared.register(id: 2, combo: settings.values.clipboardHotKey) { [weak self] in self?.toggleClipboard() }
-        if let combo = settings.values.dictationHotKey {
-            HotKeyCenter.shared.register(id: 4, combo: combo) { [weak self] in self?.toggleDictation() }
-        } else {
-            HotKeyCenter.shared.unregister(4)
-        }
 
         updateFinderHotKey()
         updateScopedHotKeys()
@@ -265,24 +256,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         clipboardPanel.toggle()
     }
 
-    /// Opens dictation, or, while it's open, finishes and inserts like ↩.
-    /// It opens before the launcher closes, during the same keypress: once the launcher is gone,
-    /// macOS hands the keyboard back to the app you were in, and a panel shown after that looks
-    /// focused but never receives ↩, ⌘↩, Space, or esc.
+    /// Hands-free dictation from the menu: starts, or finishes one that's running.
     @objc func toggleDictation() {
-        if dictationPanel.isVisible {
-            dictation.finish(.insert)
-        } else {
-            dictationPanel.show()
-        }
-        launcherPanel.hide()
-        clipboardPanel.hide()
+        DictationController.shared.toggleHandsFree()
     }
 
     private func run(command: String) {
         switch command {
         case "clipboard": DispatchQueue.main.async { self.clipboardPanel.show() }
-        case "dictate": toggleDictation()
         case "settings": showSettings()
         case "chatgpt":
             router.page = .chatgpt
@@ -374,7 +355,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Open Launcher", action: #selector(toggleLauncher), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clipboard History", action: #selector(toggleClipboard), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Dictate", action: #selector(toggleDictation), keyEquivalent: "").target = self
+        dictationItem = menu.addItem(withTitle: "Start Dictation", action: #selector(toggleDictation), keyEquivalent: "")
+        dictationItem.target = self
         menu.addItem(.separator())
         pauseItem = menu.addItem(withTitle: "Pause Clipboard Recording", action: #selector(togglePause), keyEquivalent: "")
         pauseItem.target = self
@@ -412,5 +394,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         main.addItem(editItem)
 
         NSApp.mainMenu = main
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    /// Start Dictation reads Finish Dictation while one is running, and is off with dictation off.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(toggleDictation) else { return true }
+        let dictation = DictationController.shared
+        item.title = dictation.isRecording ? "Finish Dictation" : "Start Dictation"
+        return dictation.isRecording || settings.values.dictationEnabled
     }
 }

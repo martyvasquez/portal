@@ -10,6 +10,7 @@ on:
     paths:
       - "Sources/**"
       - "Resources/**"
+      - "Vendor/**"
       - "Package.swift"
       - "Package.resolved"
       - "scripts/build.sh"

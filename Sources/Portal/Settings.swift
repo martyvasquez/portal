@@ -173,13 +173,16 @@ struct SharedSettings: Codable, Equatable {
     var aiModel: String?
     var aiEffort: String?
 
-    var dictationHotKey: KeyCombo?
-    /// Words dictation should expect, and what to replace when it mishears.
-    var dictionary: [DictionaryEntry] = []
-    /// nil = the Mac's language.
-    var dictationLocale: String?
+    /// Hold Right Option to dictate, anywhere.
+    var dictationEnabled = true
+    /// Apps where Right Option is left alone (another app dictates there, like Toasty).
+    var dictationOffBundleIDs: [String] = SharedSettings.defaultDictationOff
+    var dictationTones = true
 
     init() {}
+
+    /// Toasty has its own Right Option dictation.
+    static let defaultDictationOff = ["com.martyvasquez.toasty"]
 
     private enum LegacyKeys: String, CodingKey { case finderSelectionAppPath, transformerListing }
 
@@ -242,9 +245,9 @@ struct SharedSettings: Codable, Equatable {
         }
         aiModel = v(.aiModel, d.aiModel)
         aiEffort = v(.aiEffort, d.aiEffort)
-        dictationHotKey = v(.dictationHotKey, d.dictationHotKey)
-        dictionary = v(.dictionary, d.dictionary)
-        dictationLocale = v(.dictationLocale, d.dictationLocale)
+        dictationEnabled = v(.dictationEnabled, d.dictationEnabled)
+        dictationOffBundleIDs = v(.dictationOffBundleIDs, d.dictationOffBundleIDs)
+        dictationTones = v(.dictationTones, d.dictationTones)
     }
 }
 

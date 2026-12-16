@@ -45,6 +45,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+# Dictation's speech engine (transcribe.cpp), dynamic with its Metal library inside.
+ditto Vendor/CTranscribe.xcframework/macos-arm64_x86_64/CTranscribe.framework "$APP/Contents/Frameworks/CTranscribe.framework"
 [[ -f Resources/AppIcon.icns ]] || swift scripts/make-icon.swift .
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Binary distributions carry the licenses of the code they include.
@@ -67,8 +69,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>Portal asks Finder, Ghostty, and Terminal which folder you're in, and your browser which page you're on, to show matching snippets and open things with your apps.</string>
-    <key>NSMicrophoneUsageDescription</key><string>Portal listens while the dictation window is open, and turns what you say into text on this Mac.</string>
-    <key>NSSpeechRecognitionUsageDescription</key><string>Portal recognizes your speech on this Mac to type what you dictate.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Portal listens while you hold Right Option to dictate. Speech is transcribed on this Mac and never leaves it.</string>
     <key>NSHumanReadableCopyright</key><string>© 2026 Marty Vasquez. MIT License.</string>
     <key>SUFeedURL</key><string>$FEED_URL</string>
     <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
@@ -93,6 +94,7 @@ sign --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloader.xpc"
 sign "$SPARKLE/Autoupdate"
 sign "$SPARKLE/Updater.app"
 sign "$APP/Contents/Frameworks/Sparkle.framework"
+sign "$APP/Contents/Frameworks/CTranscribe.framework"
 sign --identifier "$BUNDLE_ID" --entitlements Resources/Portal.entitlements "$APP"
 if [[ -n "$IDENTITY" ]]; then
     echo "Signed with: $IDENTITY"

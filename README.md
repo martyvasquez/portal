@@ -42,6 +42,7 @@ Everything is configured in a real Settings window, stored as plain JSON, and sy
   - [Open With for Finder](#open-with)
   - [Default results: pinned and recent](#default-results)
 - [Clipboard history](#clipboard-history)
+- [Dictation](#dictation)
 - [Sync](#sync)
 - [Privacy and security](#privacy-and-security)
 - [Install](#install)
@@ -60,6 +61,7 @@ Everything is configured in a real Settings window, stored as plain JSON, and sy
 | **Encrypted, synced clipboard** | AES-256-GCM per clip, a passphrase that never leaves your Macs, and sync through iCloud Drive with no merge conflicts. |
 | **Secrets handled properly** | API keys, tokens, and password manager copies are detected, masked, and expire sooner. |
 | **Terminal copy cleanup** | Copies from terminals lose trailing spaces, box borders, and hard wraps, so they paste cleanly. The original is one key away. |
+| **Dictation everywhere** | Hold Right Option in any app, speak, let go: the text is there about a third of a second later. Parakeet runs on this Mac's GPU, knows developer names, and turns "main dot swift" into `main.swift`. |
 | **Instant calculator** | Type `(1280 * 0.85) + 42` and the answer is there. |
 | **Feels like a Mac app** | SwiftUI, system text styles, keyboard-first everywhere. |
 
@@ -297,6 +299,44 @@ and which Mac each clip came from.
 | `↑` `↓` | Move through clips |
 | `⌘1` to `⌘9` | Paste one of the first nine clips |
 
+## Dictation
+
+Hold **Right Option** in any app, speak, and let go. A small waveform at the bottom of the screen shows
+Portal is listening, a soft tone marks the start and the end, and the text is pasted where you were typing.
+Everything runs on this Mac: no account, and audio never leaves it.
+
+| To | Do |
+|---|---|
+| Dictate | Hold **Right Option**, speak, release |
+| Dictate hands-free | **Double-tap** Right Option; press it once more to finish. Switching apps finishes it too |
+| Cancel | **esc** or **⌘.** while listening |
+| Dictate from the menu | **Start Dictation** in the menu bar menu (hands-free) |
+| Leave Right Option alone in an app | Settings → Dictation → **Off in These Apps** (Toasty is there by default) |
+
+- Taps shorter than 0.3 s and Right Option used as a modifier (⌥E…) are ignored; the key types as usual.
+- Text is joined to what's before the caret where the app tells Portal (a space where one belongs, a
+  capital after a full stop). It stays on the clipboard, and clipboard history shows it with a microphone.
+  Dictation never presses Return.
+- If another app is in front by the time the text is ready, it's copied instead of pasted.
+- The microphone opens when you press (macOS shows its orange dot) and stays open 15 s after a dictation,
+  so a follow-up starts instantly and keeps the 0.45 s before your press.
+
+**What you can say.** "new line", "new paragraph", "open quote … close quote", and symbols: "underscore",
+"dot", "slash", "dash dash", "tilde", "at sign", "hashtag", "open paren"… (`user underscore id` →
+`user_id`, `dash dash verbose` → `--verbose`). Fillers (um, uh, er) are dropped. In Ghostty or Terminal,
+spoken paths become the repo's real ones: "source slash models slash user dot rs" → `src/models/user.rs`.
+
+**Vocabulary.** Settings → Dictation has your **terms** (names the engine should favour, up to 64 per
+dictation) and **replacements** (always applied to the text). They're saved in
+`~/Library/Application Support/Portal/vocabulary.txt`. Portal also knows about 140 developer names
+(Claude Code, Supabase, TypeScript…), and in Ghostty or Terminal it adds names from the project you're in:
+changed files, recent commits, and the package's own names. A repo can add words in
+`.portal/vocabulary.txt`.
+
+**The speech model** (Parakeet TDT 0.6B v2, English, 730 MB) is fetched the first time you dictate: copied
+from Toasty when it's installed, otherwise downloaded once from Hugging Face at a pinned revision and
+checked against its SHA-256. Dictation needs a Mac with Apple silicon.
+
 ## Sync
 
 Turn on **Settings → Sync** on each Mac and use the same folder, by default
@@ -316,7 +356,8 @@ Turn on **Settings → Sync** on each Mac and use the same folder, by default
 
 ## Privacy and security
 
-- **No server, no account, no telemetry.** Portal talks to the network only to sign in to ChatGPT and run your transformers.
+- **No server, no account, no telemetry.** Portal talks to the network only to sign in to ChatGPT, run your transformers, and download the speech model once.
+- **Dictation runs on this Mac.** Audio is transcribed locally and never saved or sent anywhere.
 - **Clips are always encrypted at rest**, with a random per-Mac key when stored locally or a passphrase-derived key (PBKDF2-SHA256, 600,000 iterations) when synced. The passphrase and keys live in the Keychain and never leave your Macs.
 - **Secrets stay local to their purpose.** They're masked in the UI, expire on their own schedule, are never sent to ChatGPT, and are marked `org.nspasteboard.ConcealedType` so other clipboard managers skip them.
 - **Ignore apps** under Settings → Clipboard to never record copies from them.
@@ -326,7 +367,8 @@ Turn on **Settings → Sync** on each Mac and use the same folder, by default
 
 | Permission | Why |
 |---|---|
-| **Accessibility** | Paste into other apps and read the selected text for transformers |
+| **Accessibility** | Paste into other apps, read the selected text for transformers, and hear Right Option for dictation |
+| **Microphone** | Dictation; macOS asks the first time you dictate |
 | **Paste from other apps** | macOS asks the first time Portal pastes; choose **Always Allow** |
 | **Automation** (Finder, Ghostty, Terminal, your browser) | Read the current folder, Finder selection, or page URL. Nothing else |
 
@@ -388,6 +430,7 @@ git pull && scripts/build.sh --install
 | **AI Transformers** | Prompts, what they paste as, actions, scopes, and hotkeys |
 | **Open With** | Apps for Finder folders and files, Treat as Folder types, hotkey |
 | **Clipboard** | Retention, size limits, secrets, what `↩` does, terminal cleanup, ignored apps |
+| **Dictation** | On/off, sounds, the speech model, apps where Right Option is left alone, vocabulary |
 | **ChatGPT** | Sign in, default model and thinking level, what one-off prompts do |
 | **Sync** | Turn on sync, choose the folder, set the passphrase |
 
@@ -402,10 +445,17 @@ scripts/build.sh --install       # ...then install to /Applications and relaunch
 swift test                       # unit tests
 scripts/show.sh launcher         # open a surface: launcher | clipboard | new | settings
 scripts/show.sh page:snippets    # open Settings on a page: general | defaults | quicklinks | snippets |
-                                 #   transformers | openWith | clipboard | chatgpt | sync
+                                 #   transformers | openWith | clipboard | dictation | chatgpt | sync
 scripts/show.sh transform:Polish # preview a transformer on the clipboard's text
 swift scripts/make-icon.swift .  # rebuild Resources/AppIcon.icns from Resources/icon-source.png
+scripts/show.sh dictate-file:/path/to.wav  # run a recording through dictation into the front app
+scripts/build-transcribe.sh      # rebuild Vendor/CTranscribe.xcframework (needs cmake)
 ```
+
+The speech engine, [transcribe.cpp](https://github.com/anomalyco/transcribe.cpp), is checked in as
+`Vendor/CTranscribe.xcframework`, built at the commit in `Vendor/TRANSCRIBE_VERSION`. The engine tests use
+the installed speech model and are skipped when it isn't there. `PORTAL_HUD_SNAPSHOTS=<folder> swift test
+--filter DictationHUDSnapshot` renders the dictation indicator's states to PNGs.
 
 Set `SIGN_IDENTITY="Apple Development: …"` to choose a certificate when you have more than one.
 
@@ -441,6 +491,8 @@ fits the art to Apple's icon grid, and fills the whole icon shape so macOS doesn
 | `Settings.swift`, `SettingsView.swift`, `SettingsAI.swift` | Synced settings and the Settings window |
 | `Theme.swift` | Colors and shared components |
 | `Panel.swift`, `System.swift` | Floating panels, Carbon hotkeys, conflict checks, login item, permissions |
+| `Dictation/` | Dictation, ported from Toasty: Right Option event tap, microphone, speech engine, text and vocabulary, the on-screen indicator |
+| `SettingsDictation.swift` | Settings → Dictation |
 | `Updater.swift` | Sparkle updates from GitHub Releases: when to check, and installing only when idle |
 
 ## FAQ
@@ -449,7 +501,8 @@ fits the art to Apple's icon grid, and fills the whole icon shape so macOS doesn
 context-aware snippets, quicklinks, transformers, and a synced encrypted clipboard, and nothing else,
 with its whole configuration in one readable JSON file.
 
-**Does it work on Intel Macs?** Yes. Releases are universal (Apple silicon and Intel).
+**Does it work on Intel Macs?** Yes. Releases are universal (Apple silicon and Intel). Dictation needs
+Apple silicon.
 
 **Portal lost its permissions after I rebuilt it.** It was signed ad hoc. Create a free Apple Development
 certificate with your Apple ID's Personal Team (Xcode → Settings → Accounts → Manage Certificates…) and
@@ -477,4 +530,6 @@ keep the copyright notice with the code.
 
 Portal includes [Sparkle](https://github.com/sparkle-project/Sparkle) (MIT License) for updates and
 [swift-cmark](https://github.com/swiftlang/swift-cmark) (BSD 2-Clause License, copyright © 2014 John
-MacFarlane) for Markdown. Their licenses are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+MacFarlane) for Markdown. Dictation uses [transcribe.cpp](https://github.com/anomalyco/transcribe.cpp)
+(MIT) with ggml and miniz, NVIDIA's Parakeet TDT 0.6B v2 (CC BY 4.0), and Silero VAD (MIT), and follows
+Hex's dictation design (MIT). Their licenses are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

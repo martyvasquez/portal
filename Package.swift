@@ -16,11 +16,16 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "cmark-gfm", package: "swift-cmark"),
                 .product(name: "cmark-gfm-extensions", package: "swift-cmark"),
+                "CTranscribe",
             ],
             path: "Sources/Portal",
             // build.sh puts Sparkle.framework in Contents/Frameworks.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
-        .testTarget(name: "PortalTests", dependencies: ["Portal"], path: "Tests/PortalTests"),
+        // transcribe.cpp, the speech engine for dictation (built by scripts/build-transcribe.sh at
+        // the commit in Vendor/TRANSCRIBE_VERSION). Dynamic, with Metal inside; build.sh embeds it.
+        .binaryTarget(name: "CTranscribe", path: "Vendor/CTranscribe.xcframework"),
+        .testTarget(name: "PortalTests", dependencies: ["Portal"], path: "Tests/PortalTests",
+                    resources: [.copy("Fixtures")]),
     ]
 )
