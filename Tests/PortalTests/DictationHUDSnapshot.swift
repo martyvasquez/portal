@@ -11,8 +11,12 @@ struct DictationHUDSnapshot {
     @Test func render() throws {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PORTAL_HUD_SNAPSHOTS"]!)
         let controller = DictationController.shared
-        let voice: [Float] = (0..<DictationController.levelCount).map { i in
-            Float(max(0.05, (sin(Double(i) * 0.7) + 1) / 2 * 0.9 * Double(i) / 28 + 0.05))
+        var voice: [Float] = []
+        for i in 0..<DictationController.levelCount {
+            let x = Double(i)
+            let wave: Double = (sin(x * 0.7) + 1) / 2
+            let ramp: Double = x / 28
+            voice.append(Float(wave * 0.9 * ramp + 0.05))
         }
         let states: [(String, DictationController.Phase, Bool)] = [
             ("listening", .listening, false), ("locked", .listening, true), ("transcribing", .transcribing, false),

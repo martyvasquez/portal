@@ -129,9 +129,9 @@ nonisolated struct TriggerStateMachine: Equatable {
 @MainActor
 final class TriggerMonitor {
     /// Device-dependent modifier bits (IOKit NX_DEVICE*KEYMASK).
-    private static let rightOptionMask: UInt = 0x40
-    private static let leftOptionMask: UInt = 0x20
-    private static let otherModifiers: NSEvent.ModifierFlags = [.command, .control, .shift, .function]
+    nonisolated private static let rightOptionMask: UInt = 0x40
+    nonisolated private static let leftOptionMask: UInt = 0x20
+    nonisolated private static let otherModifiers: NSEvent.ModifierFlags = [.command, .control, .shift, .function]
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
