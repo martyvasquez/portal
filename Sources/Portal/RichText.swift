@@ -146,7 +146,8 @@ enum RichText {
     }
 
     /// Reads HTML with Apple's importer. Images and other remote content are taken out first, so
-    /// reading a copied web page never goes to the network.
+    /// reading a copied web page never goes to the network. The first read starts WebKit, which
+    /// can take over 2 s on a busy or slow Mac, so the limit is 5 s.
     private static func attributed(html: String) -> NSAttributedString? {
         var html = html
         for pattern in [#"(?is)<(script|style|iframe|video|audio|object)\b.*?</\1\s*>"#, #"(?i)<(img|link|source|embed|input)\b[^>]*>"#] {
@@ -155,7 +156,7 @@ enum RichText {
         return try? NSAttributedString(data: Data(html.utf8),
                                        options: [.documentType: NSAttributedString.DocumentType.html,
                                                  .characterEncoding: String.Encoding.utf8.rawValue,
-                                                 .timeout: 2],
+                                                 .timeout: 5],
                                        documentAttributes: nil)
     }
 
