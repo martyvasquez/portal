@@ -71,6 +71,12 @@ nonisolated final class MicCapture: @unchecked Sendable {
     /// A finish is waiting for its tail; a press meanwhile waits for it
     /// (then starts from the ring with its full pre-roll).
     private let finishing = OSAllocatedUnfairLock<(active: Bool, press: TimeInterval?)>(initialState: (false, nil))
+    /// Bumped by every `begin` and `cancel`. A start queued on the mic queue
+    /// runs only if nothing came after it: a cancel that overtook it (a
+    /// Right Option chord, a short tap, while the microphone was still
+    /// opening) would otherwise leave a recording nothing ends, and the
+    /// microphone on until the next dictation.
+    private let captureTicket = Atomic<Int>(0)
 
     // Queue-confined.
     private var engine: AVAudioEngine?
@@ -162,6 +168,7 @@ nonisolated final class MicCapture: @unchecked Sendable {
     /// its first buffer, without pre-roll.
     @discardableResult
     func begin(press: TimeInterval) -> Bool {
+        let ticket = captureTicket.add(1, ordering: .sequentiallyConsistent).newValue
         let deferred = finishing.withLock { state -> Bool in
             guard state.active else { return false }
             state.press = press
@@ -176,6 +183,8 @@ nonisolated final class MicCapture: @unchecked Sendable {
         queue.async { [self] in closeWork?.cancel(); closeWork = nil }
         if !warm {
             queue.async { [self] in
+                // A cancel (or a newer press) came after this press: leave it.
+                guard captureTicket.load(ordering: .sequentiallyConsistent) == ticket else { return }
                 // Open already but no buffer yet: start at the first one.
                 let started = timeline.withLock { timeline -> Bool in
                     guard timeline != nil else { return false }
@@ -230,10 +239,19 @@ nonisolated final class MicCapture: @unchecked Sendable {
     }
 
     func cancel() {
+        let ticket = captureTicket.add(1, ordering: .sequentiallyConsistent).newValue
         finishing.withLock { $0.press = nil }
-        queue.async { [self] in coldPress = nil }
         timeline.withLock { $0?.cancel() }
-        queue.async { [self] in afterCapture() }
+        queue.async { [self] in
+            coldPress = nil
+            // A start already running on the queue when this cancel came may
+            // have begun recording after the cancel above: end that too,
+            // unless a newer press has started since.
+            if captureTicket.load(ordering: .sequentiallyConsistent) == ticket {
+                timeline.withLock { $0?.cancel() }
+            }
+            afterCapture()
+        }
     }
 
     /// A clip came back as digital silence: the stream is alive but
