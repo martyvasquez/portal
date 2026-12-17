@@ -94,18 +94,30 @@ nonisolated enum SpeechModels {
     private static func download(_ model: DictationConfig.BundledModel, to destination: URL,
                                  progress: @escaping @Sendable (Double) -> Void) async throws {
         log.info("downloading \(model.file, privacy: .public) from \(model.repo, privacy: .public)")
-        let delegate = ProgressDelegate(expected: model.bytes, progress: progress)
-        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        // A classic download task, not `session.download(from:)`: the async form never calls
+        // the delegate's progress method, so the indicator sat empty for the whole 730 MB.
+        let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
-        let temporary: URL, response: URLResponse
-        do {
-            (temporary, response) = try await session.download(from: model.downloadURL)
-        } catch {
-            throw Failure.download(error.localizedDescription)
+        let temporary = destination.appendingPathExtension("part")
+        try? FileManager.default.removeItem(at: temporary)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        var observation: NSKeyValueObservation?
+        defer { observation?.invalidate() }
+        let status: Int = try await withCheckedThrowingContinuation { continuation in
+            let task = session.downloadTask(with: model.downloadURL) { location, response, error in
+                if let error { return continuation.resume(throwing: Failure.download(error.localizedDescription)) }
+                // The system deletes `location` when this returns: keep it first.
+                guard let location, (try? FileManager.default.moveItem(at: location, to: temporary)) != nil else {
+                    return continuation.resume(throwing: Failure.download("the download couldn't be saved"))
+                }
+                continuation.resume(returning: (response as? HTTPURLResponse)?.statusCode ?? 0)
+            }
+            observation = task.observe(\.countOfBytesReceived) { task, _ in
+                progress(min(1, Double(task.countOfBytesReceived) / Double(model.bytes)))
+            }
+            task.resume()
         }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw Failure.download("the server answered \((response as? HTTPURLResponse)?.statusCode ?? 0)")
-        }
+        guard status == 200 else { throw Failure.download("the server answered \(status)") }
         let size = ((try? FileManager.default.attributesOfItem(atPath: temporary.path))?[.size] as? Int) ?? 0
         guard size == model.bytes else {
             throw Failure.wrongSize(model.file, expected: model.bytes, found: size)
@@ -120,19 +132,5 @@ nonisolated enum SpeechModels {
         var hasher = SHA256()
         while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
-    private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-        let expected: Int
-        let progress: @Sendable (Double) -> Void
-        init(expected: Int, progress: @escaping @Sendable (Double) -> Void) {
-            self.expected = expected
-            self.progress = progress
-        }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-            progress(min(1, Double(totalBytesWritten) / Double(expected)))
-        }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
     }
 }
